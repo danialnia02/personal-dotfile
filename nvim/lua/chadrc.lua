@@ -120,12 +120,14 @@ M.base46 = {
     TbBufOnModified = { fg = "#ffffff", bg = "NONE" },
     TbBufOffModified = { fg = "#bbbbbb", bg = "NONE" },
     TbFill = { bg = "NONE" },
+    -- start page: bright, readable text instead of the theme's grey
+    NvDashAscii = { fg = "#9CDCFE", bold = true },
+    NvDashButtons = { fg = "#FFFFFF" },
+    NvDashFooter = { fg = "#E9E9E9" },
   },
 }
 
-M.nvdash = {
-  load_on_startup = true,
-}
+M.nvdash = require "notes_dash"
 
 -- Caps lock state via Win32 GetKeyState (nvim has no native API for it).
 -- Timer only redraws the tabline when the state flips.
