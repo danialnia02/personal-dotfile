@@ -1,7 +1,9 @@
--- Notes-focused nvdash (the page shown when opening nvim): greeting, today's
--- tasks from inbox/tasks.md ("## Today" section, same rule as yasb/todo-summary.ps1),
--- recently edited notes, and shortcuts. Colours are set in chadrc.lua (hl_override).
+-- Start page (nvdash): the fastfetch eagle, greeting, today's tasks from
+-- inbox/tasks.md ("## Today" section, same rule as yasb/todo-summary.ps1),
+-- recently edited notes and shortcuts. Colours are set in chadrc.lua (hl_override).
+-- Sections are dropped lowest-priority-first when the window is too short for the eagle.
 local notes = "C:/Users/daani/Documents/notes"
+local eagle_file = vim.fn.fnamemodify(vim.fn.resolve(vim.fn.stdpath "config"), ":h") .. "/fastfetch/eagle-logo.txt"
 local MAX_TASKS, MAX_W, MAX_RECENT = 6, 46, 5
 
 local function today_tasks()
@@ -37,21 +39,30 @@ local function recent_notes()
   return vim.list_slice(found, 1, MAX_RECENT)
 end
 
+-- the eagle, minus fastfetch's "$1".."$6" colour markers, padded to one width so
+-- nvdash (which centres each line on its own) keeps the shape
+local function eagle()
+  local f = io.open(eagle_file)
+  if not f then return {} end
+  local lines, w = {}, 0
+  for line in f:lines() do
+    line = line:gsub("\r", ""):gsub("^%$%d", "")
+    lines[#lines + 1] = line
+    w = math.max(w, vim.fn.strdisplaywidth(line))
+  end
+  f:close()
+  for i, line in ipairs(lines) do
+    lines[i] = line .. string.rep(" ", w - vim.fn.strdisplaywidth(line))
+  end
+  return lines
+end
+
 local function header()
   local h = tonumber(os.date "%H")
   local part = h < 12 and "morning" or h < 18 and "afternoon" or "evening"
-  return {
-    "███╗   ██╗ ██████╗ ████████╗███████╗███████╗",
-    "████╗  ██║██╔═══██╗╚══██╔══╝██╔════╝██╔════╝",
-    "██╔██╗ ██║██║   ██║   ██║   █████╗  ███████╗",
-    "██║╚██╗██║██║   ██║   ██║   ██╔══╝  ╚════██║",
-    "██║ ╚████║╚██████╔╝   ██║   ███████╗███████║",
-    "╚═╝  ╚═══╝ ╚═════╝    ╚═╝   ╚══════╝╚══════╝",
-    "",
-    "good " .. part .. ", daani",
-    os.date "%A, %d %B %Y",
-    "",
-  }
+  local lines = eagle()
+  vim.list_extend(lines, { "", "good " .. part .. ", daani", os.date "%A, %d %B %Y", "" })
+  return lines
 end
 
 local function text(txt, hl) return { txt = txt, hl = hl or "NvDashFooter", no_gap = true } end
@@ -62,56 +73,93 @@ local function btn(label, key, cmd)
   return { txt = label, keys = key, cmd = "cd " .. notes .. " | " .. cmd, no_gap = true }
 end
 
+local function key(label, k, cmd) return { txt = label, keys = k, cmd = cmd, no_gap = true } end
+
 local function buttons()
-  local list = { text("Today", "NvDashAscii") }
   local today, elsewhere = today_tasks()
-  if #today == 0 then list[#list + 1] = text "  nothing planned" end
+  local today_sec = { text("Today", "NvDashAscii") }
+  if #today == 0 then today_sec[#today_sec + 1] = text "  nothing planned" end
   for i, task in ipairs(today) do
     if i > MAX_TASKS then
-      list[#list + 1] = text("  … +" .. (#today - MAX_TASKS) .. " more")
+      today_sec[#today_sec + 1] = text("  … +" .. (#today - MAX_TASKS) .. " more")
       break
     end
     if vim.fn.strdisplaywidth(task) > MAX_W then task = vim.fn.strcharpart(task, 0, MAX_W - 1) .. "…" end
-    list[#list + 1] = text("  ○ " .. task)
+    today_sec[#today_sec + 1] = text("  ○ " .. task)
   end
-  if elsewhere > 0 then list[#list + 1] = text("  " .. elsewhere .. " more in tasks") end
+  if elsewhere > 0 then today_sec[#today_sec + 1] = text("  " .. elsewhere .. " more in tasks") end
 
+  local recent_sec = {}
   local recent = recent_notes()
   if #recent > 0 then
-    list[#list + 1] = gap
-    list[#list + 1] = text("Recent notes", "NvDashAscii")
+    recent_sec = { gap, text("Recent notes", "NvDashAscii") }
     for i, n in ipairs(recent) do
       local label = n.name:gsub("%.md$", ""):gsub("^.*/", "")
       if vim.fn.strdisplaywidth(label) > MAX_W then label = vim.fn.strcharpart(label, 0, MAX_W - 1) .. "…" end
-      list[#list + 1] = {
-        txt = "  󰈙 " .. label,
-        keys = tostring(i),
-        cmd = "cd " .. notes .. " | e " .. vim.fn.fnameescape(notes .. "/" .. n.name),
-        no_gap = true,
-      }
+      recent_sec[#recent_sec + 1] = key(
+        "  󰈙 " .. label,
+        tostring(i),
+        "cd " .. notes .. " | e " .. vim.fn.fnameescape(notes .. "/" .. n.name)
+      )
     end
   end
 
-  vim.list_extend(list, {
-    gap,
-    btn("󰝒  New note", "n", [[lua require("lazy").load { plugins = { "obsidian.nvim" } }; vim.cmd "ObsidianNew"]]),
-    btn("󰄲  Tasks", "t", "e inbox/tasks.md"),
-    btn("󰈞  Find note", "f", "Telescope find_files"),
-    btn("󰈭  Search notes", "s", "Telescope live_grep"),
-    gap,
-    { txt = "󰁯  Restore session", keys = "l", cmd = "AutoSession restore", no_gap = true },
-    { txt = "󰆓  Sessions", keys = "w", cmd = "AutoSession search", no_gap = true },
-    { txt = "󰈚  Recent files", keys = "r", cmd = "Telescope oldfiles", no_gap = true },
-    { txt = "  Dotfiles", keys = "d", cmd = "cd C:/Users/daani/dotfiles | Telescope find_files", no_gap = true },
-    { txt = "󰒲  Plugins", keys = "p", cmd = "Lazy", no_gap = true },
-    { txt = "󰗼  Quit", keys = "q", cmd = "qa", no_gap = true },
-    gap,
-  })
-
   local v = vim.version()
   local ok, stats = pcall(function() return require("lazy").stats() end)
-  local plugins = ok and (" · " .. stats.count .. " plugins") or ""
-  list[#list + 1] = text(("nvim %d.%d.%d%s"):format(v.major, v.minor, v.patch, plugins))
+
+  -- display order; higher prio = dropped last (nil prio = always kept)
+  local sections = {
+    { prio = 5, rows = today_sec },
+    { prio = 2, rows = recent_sec },
+    {
+      prio = 4,
+      rows = {
+        gap,
+        btn("󰝒  New note", "n", [[lua require("lazy").load { plugins = { "obsidian.nvim" } }; vim.cmd "ObsidianNew"]]),
+        btn("󰄲  Tasks", "t", "e inbox/tasks.md"),
+        btn("󰈞  Find note", "f", "Telescope find_files"),
+        btn("󰈭  Search notes", "s", "Telescope live_grep"),
+      },
+    },
+    {
+      prio = 3,
+      rows = {
+        gap,
+        key("󰁯  Restore session", "l", "AutoSession restore"),
+        key("󰆓  Sessions", "w", "AutoSession search"),
+        key("󰈚  Recent files", "r", "Telescope oldfiles"),
+        key("  Dotfiles", "d", "cd C:/Users/daani/dotfiles | Telescope find_files"),
+        key("󰒲  Plugins", "p", "Lazy"),
+      },
+    },
+    { prio = 5, rows = { gap, key("󰗼  Quit", "q", "qa") } },
+    {
+      prio = 1,
+      rows = {
+        gap,
+        text(("nvim %d.%d.%d%s"):format(v.major, v.minor, v.patch, ok and (" · " .. stats.count .. " plugins") or "")),
+      },
+    },
+  }
+
+  -- nvdash adds 3 rows of its own; the statusline/cmdline take 2
+  local budget = vim.o.lines - 2 - 3 - #header()
+  local function total()
+    local n = 0
+    for _, s in ipairs(sections) do n = n + #s.rows end
+    return n
+  end
+  while total() > budget do
+    local worst
+    for i, s in ipairs(sections) do
+      if #s.rows > 0 and s.prio < 5 and (not worst or s.prio < sections[worst].prio) then worst = i end
+    end
+    if not worst then break end
+    sections[worst].rows = {}
+  end
+
+  local list = {}
+  for _, s in ipairs(sections) do vim.list_extend(list, s.rows) end
   return list
 end
 

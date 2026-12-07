@@ -121,7 +121,7 @@ M.base46 = {
     TbBufOffModified = { fg = "#bbbbbb", bg = "NONE" },
     TbFill = { bg = "NONE" },
     -- start page: bright, readable text instead of the theme's grey
-    NvDashAscii = { fg = "#9CDCFE", bold = true },
+    NvDashAscii = { fg = "#D19C36", bold = true }, -- same gold as the fastfetch eagle
     NvDashButtons = { fg = "#FFFFFF" },
     NvDashFooter = { fg = "#E9E9E9" },
   },
