@@ -129,20 +129,22 @@ M.base46 = {
 
 M.nvdash = require "notes_dash"
 
--- Caps lock state via Win32 GetKeyState (nvim has no native API for it).
--- Timer only redraws the tabline when the state flips.
+-- Caps lock / ctrl state via Win32 (nvim has no native API for it). Ctrl uses GetAsyncKeyState
+-- (global, so it works from a console app). Timer only redraws the tabline when a state flips.
 local caps_on = function() return false end
+local ctrl_on = function() return false end
 if jit.os == "Windows" then
   local ffi = require "ffi"
-  pcall(ffi.cdef, "short GetKeyState(int nVirtKey);")
+  pcall(ffi.cdef, "short GetKeyState(int nVirtKey); short GetAsyncKeyState(int vKey);")
   caps_on = function() return bit.band(ffi.C.GetKeyState(0x14), 1) == 1 end
+  ctrl_on = function() return bit.band(ffi.C.GetAsyncKeyState(0x11), 0x8000) ~= 0 end
   if not _G._caps_timer then
-    local last = caps_on()
+    local last_caps, last_ctrl = caps_on(), ctrl_on()
     _G._caps_timer = vim.uv.new_timer()
-    _G._caps_timer:start(250, 250, vim.schedule_wrap(function()
-      local now = caps_on()
-      if now ~= last then
-        last = now
+    _G._caps_timer:start(100, 100, vim.schedule_wrap(function()
+      local caps, ctrl = caps_on(), ctrl_on()
+      if caps ~= last_caps or ctrl ~= last_ctrl then
+        last_caps, last_ctrl = caps, ctrl
         vim.cmd "redrawtabline"
       end
     end))
@@ -154,8 +156,9 @@ M.ui = {
     order = { "treeOffset", "buffers", "tabs", "datetime" },
     modules = {
       datetime = function()
+        local ctrl = ctrl_on() and "%#TbBufOn#ctrl  " or ""
         local caps = caps_on() and "%#TbBufOn#caps on" or "%#TbBufOff#caps off"
-        return caps .. "  %#TbBufOff#" .. os.date("%H:%M  %d/%m/%Y") .. " "
+        return ctrl .. caps .. "  %#TbBufOff#" .. os.date("%H:%M  %d/%m/%Y") .. " "
       end,
     },
   },
